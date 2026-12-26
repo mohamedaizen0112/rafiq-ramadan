@@ -17,8 +17,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        Content.load(this)
-        Notifier.ensureChannel(this)
+        try { Content.load(this) } catch (t: Throwable) { }
+        try { Notifier.ensureChannel(this) } catch (t: Throwable) { }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -28,7 +28,7 @@ class MainActivity : ComponentActivity() {
         }
 
         val store = Store(this)
-        Notifier.scheduleNext(this, store, 8)
+        try { Notifier.scheduleNext(this, store, 8) } catch (t: Throwable) { }
 
         setContent {
             RafiqApp(store = store)
@@ -37,6 +37,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        Notifier.scheduleNext(this, Store(this), 8)
+        try { Notifier.scheduleNext(this, Store(this), 8) } catch (t: Throwable) { }
     }
 }
