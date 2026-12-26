@@ -157,7 +157,7 @@ fun TimesScreen(store: Store) {
         val azimuth = rememberAzimuth()
         val bearing = Qibla.bearing(store.lat, store.lng)
         val needle by animateFloatAsState(
-            targetValue = ((bearing - (azimuth ?: 0f)) + 360f) % 360f,
+            targetValue = (((bearing - (azimuth?.toDouble() ?: 0.0)) + 360.0) % 360.0).toFloat(),
             animationSpec = tween(450),
             label = "needle"
         )
