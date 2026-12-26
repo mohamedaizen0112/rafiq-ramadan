@@ -1,5 +1,11 @@
 package com.rafiq.ramadan.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -12,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -30,6 +35,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,8 +56,10 @@ import java.time.LocalTime
 fun HomeScreen(store: Store, onGo: (Int) -> Unit) {
     var now by remember { mutableStateOf(LocalTime.now()) }
     var refresh by remember { mutableIntStateOf(0) }
+    val appear = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
+        appear.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
         while (true) {
             now = LocalTime.now()
             delay(1000)
@@ -65,81 +75,107 @@ fun HomeScreen(store: Store, onGo: (Int) -> Unit) {
     val next = PrayerTimes.nextKey(nowMinutes, day)
     val nextName = PrayerTimes.names[next.first] ?: ""
     val left = (next.second - nowMinutes).coerceAtLeast(0)
-    val hours = left / 60
-    val minutes = left % 60
-    val countdown = if (hours > 0) Fmt.ar(hours) + " ساعة و" + Fmt.ar(minutes) + " دقيقة"
-    else Fmt.ar(minutes) + " دقيقة"
+    val countdown = when {
+        left >= 60 -> Fmt.ar(left / 60) + " س " + Fmt.ar(left % 60) + " د"
+        else -> Fmt.ar(left) + " دقيقة"
+    }
+
+    val previous = listOf(day.fajr, day.dhuhr, day.asr, day.maghrib, day.isha)
+        .filter { it < next.second && it > nowMinutes - 1440 }
+        .maxOrNull() ?: (day.isha - 1440)
+    val span = (next.second - previous).coerceAtLeast(1)
+    val fraction = ((nowMinutes - previous).toFloat() / span).coerceIn(0f, 1f)
+    val ringProgress by animateFloatAsState(
+        targetValue = fraction,
+        animationSpec = tween(1400, easing = FastOutSlowInEasing),
+        label = "ring"
+    )
 
     val ramadan = remember(refresh) { Hijri.ramadanInfo(today) }
+
+    // بطاقة الإفطار / السحور
+    val afterMaghrib = nowMinutes >= day.maghrib
+    val beforeFajr = nowMinutes < day.fajr
+    val night = afterMaghrib || beforeFajr
+    val target = if (night) day.fajr + (if (afterMaghrib) 1440 else 0) else day.maghrib
+    val toTarget = (target - nowMinutes).coerceAtLeast(0)
+    val targetLabel = if (night) "باقي على السحور" else "باقي على الإفطار"
+    val targetTime = if (night) day.fajr else day.maghrib
 
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .graphicsLayer {
+                alpha = appear.value
+                translationY = (1f - appear.value) * 46f
+            }
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
-        // ---------- بطاقة الصلاة القادمة ----------
+        // ===== الصلاة القادمة =====
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.25f))
+            border = BorderStroke(1.dp, Gold.copy(alpha = 0.28f))
         ) {
             Column(
                 modifier = Modifier
                     .background(
                         Brush.linearGradient(
-                            listOf(Emerald.copy(alpha = 0.28f), Color(0xFF08291F), Color.White.copy(alpha = 0.03f))
+                            listOf(Violet.copy(alpha = 0.30f), Color(0xFF101538), Color(0xFF0B0E28))
                         )
                     )
                     .padding(18.dp)
             ) {
                 Text("الصلاة القادمة", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column {
-                        Text(
-                            "صلاة $nextName",
-                            color = Ink,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Text("صلاة $nextName", color = Ink, fontSize = 23.sp, fontWeight = FontWeight.Bold)
                         Text(
                             Fmt.time(next.second, store.use24),
                             color = Gold,
-                            fontSize = 17.sp,
+                            fontSize = 18.sp,
                             fontWeight = FontWeight.SemiBold
                         )
+                        Spacer(Modifier.height(6.dp))
+                        Text("الإمساك " + Fmt.time(day.imsak, store.use24), color = InkDim, fontSize = 12.sp)
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("متبقي", color = InkDim, fontSize = 11.sp)
-                        Text(
-                            countdown,
-                            color = Ink,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column {
-                        Text("الإمساك", color = InkDim, fontSize = 11.sp)
-                        Text(Fmt.time(day.imsak, store.use24), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text("الإفطار", color = InkDim, fontSize = 11.sp)
-                        Text(Fmt.time(day.maghrib, store.use24), color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Box(modifier = Modifier.size(126.dp), contentAlignment = Alignment.Center) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val stroke = 9.dp.toPx()
+                            drawArc(
+                                color = Color.White.copy(alpha = 0.08f),
+                                startAngle = -90f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = Stroke(width = stroke, cap = StrokeCap.Round)
+                            )
+                            drawArc(
+                                brush = Brush.sweepGradient(listOf(Gold, Emerald, Gold)),
+                                startAngle = -90f,
+                                sweepAngle = 360f * ringProgress,
+                                useCenter = false,
+                                style = Stroke(width = stroke, cap = StrokeCap.Round)
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                countdown,
+                                color = Ink,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text("متبقي", color = InkDim, fontSize = 10.sp)
+                        }
                     }
                 }
             }
@@ -147,7 +183,52 @@ fun HomeScreen(store: Store, onGo: (Int) -> Unit) {
 
         Spacer(Modifier.height(12.dp))
 
-        // ---------- بطاقة رمضان ----------
+        // ===== الإفطار / السحور =====
+        SectionCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(targetLabel, color = InkSoft, fontSize = 12.sp)
+                    Text(
+                        if (toTarget >= 60) Fmt.ar(toTarget / 60) + " ساعة و" + Fmt.ar(toTarget % 60) + " دقيقة"
+                        else Fmt.ar(toTarget) + " دقيقة",
+                        color = Ink,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(Fmt.time(targetTime, store.use24), color = Gold, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(10.dp))
+            val barProgress by animateFloatAsState(
+                targetValue = if (night) 1f - (toTarget.toFloat() / 600f).coerceIn(0f, 1f) else (toTarget.toFloat() / 600f).coerceIn(0f, 1f),
+                animationSpec = tween(900),
+                label = "bar"
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(7.dp)
+                    .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(4.dp))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(barProgress)
+                        .height(7.dp)
+                        .background(
+                            Brush.horizontalGradient(listOf(Emerald, Gold)),
+                            RoundedCornerShape(4.dp)
+                        )
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // ===== رمضان =====
         SectionCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -155,17 +236,12 @@ fun HomeScreen(store: Store, onGo: (Int) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "رمضان " + Fmt.ar(ramadan.year) + "هـ",
-                        color = Gold,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text("رمضان " + Fmt.ar(ramadan.year) + "هـ", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(
                         if (ramadan.inRamadan) "اليوم " + Fmt.ar(ramadan.dayNumber) + " من رمضان"
                         else "باقي " + Fmt.ar(ramadan.daysTo) + " يوم على رمضان",
                         color = Ink,
-                        fontSize = 17.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
@@ -177,23 +253,35 @@ fun HomeScreen(store: Store, onGo: (Int) -> Unit) {
                 }
                 Box(
                     modifier = Modifier
-                        .size(62.dp)
-                        .background(Gold.copy(alpha = 0.16f), RoundedCornerShape(18.dp)),
+                        .size(66.dp)
+                        .background(
+                            Brush.linearGradient(listOf(Gold.copy(alpha = 0.9f), GoldDeep.copy(alpha = 0.75f))),
+                            RoundedCornerShape(20.dp)
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         Fmt.ar(if (ramadan.inRamadan) ramadan.dayNumber else ramadan.daysTo),
-                        color = Gold,
-                        fontSize = 20.sp,
+                        color = Color(0xFF1B1206),
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
+            }
+            if (ramadan.inRamadan && ramadan.dayNumber >= 21) {
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "العشر الأواخر — التمس ليلة القدر",
+                    color = Emerald,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
         }
 
         Spacer(Modifier.height(12.dp))
 
-        // ---------- سجل الصيام ----------
+        // ===== سجل الصيام =====
         SectionCard {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -207,14 +295,14 @@ fun HomeScreen(store: Store, onGo: (Int) -> Unit) {
                 )
             }
             Spacer(Modifier.height(10.dp))
-            var dayIndex = 1
-            while (dayIndex <= ramadan.total) {
+            var start = 1
+            while (start <= ramadan.total) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    var i = dayIndex
-                    while (i < dayIndex + 10 && i <= ramadan.total) {
+                    var i = start
+                    while (i < start + 10 && i <= ramadan.total) {
                         val d = i
                         val done = store.isFasting(ramadan.year, d)
                         Box(
@@ -222,8 +310,8 @@ fun HomeScreen(store: Store, onGo: (Int) -> Unit) {
                                 .weight(1f)
                                 .height(34.dp)
                                 .background(
-                                    if (done) Emerald.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.05f),
-                                    RoundedCornerShape(9.dp)
+                                    if (done) Emerald.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.05f),
+                                    RoundedCornerShape(10.dp)
                                 )
                                 .clickable {
                                     store.toggleFasting(ramadan.year, d)
@@ -233,21 +321,21 @@ fun HomeScreen(store: Store, onGo: (Int) -> Unit) {
                         ) {
                             Text(
                                 Fmt.ar(d),
-                                color = if (done) Color(0xFFEAFFF6) else InkDim,
-                                fontSize = 11.sp
+                                color = if (done) Color(0xFF04241B) else InkDim,
+                                fontSize = 11.sp,
+                                fontWeight = if (done) FontWeight.Bold else FontWeight.Normal
                             )
                         }
                         i++
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                dayIndex += 10
+                start += 10
             }
         }
 
         Spacer(Modifier.height(12.dp))
 
-        // ---------- اختصارات ----------
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -259,27 +347,19 @@ fun HomeScreen(store: Store, onGo: (Int) -> Unit) {
 
         Spacer(Modifier.height(12.dp))
 
-        // ---------- دعاء اليوم ----------
         val duas = Content.duas
         if (duas.isNotEmpty()) {
-            val index = (today.toEpochDay() % duas.size).toInt()
-            val dua = duas[index]
+            val dua = duas[(today.toEpochDay() % duas.size).toInt()]
             SectionCard {
                 Text("دعاء اليوم", color = Gold, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    dua.text,
-                    color = Ink,
-                    fontFamily = Amiri,
-                    fontSize = 19.sp,
-                    lineHeight = 32.sp
-                )
+                Text(dua.text, color = Ink, fontFamily = Amiri, fontSize = 19.sp, lineHeight = 32.sp)
                 Spacer(Modifier.height(6.dp))
                 Text(dua.title + " — " + dua.source, color = InkDim, fontSize = 11.sp)
             }
         }
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(26.dp))
     }
 }
 
@@ -287,9 +367,9 @@ fun HomeScreen(store: Store, onGo: (Int) -> Unit) {
 private fun QuickCard(title: String, tab: Int, onGo: (Int) -> Unit, modifier: Modifier = Modifier) {
     Card(
         modifier = modifier.clickable { onGo(tab) },
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.05f)),
-        border = androidx.compose.foundation.BorderStroke(1.dp, Gold.copy(alpha = 0.16f))
+        border = BorderStroke(1.dp, Gold.copy(alpha = 0.15f))
     ) {
         Column(
             modifier = Modifier.padding(vertical = 14.dp, horizontal = 10.dp),
@@ -297,10 +377,10 @@ private fun QuickCard(title: String, tab: Int, onGo: (Int) -> Unit, modifier: Mo
         ) {
             Box(
                 modifier = Modifier
-                    .size(6.dp)
-                    .background(Gold, RoundedCornerShape(3.dp))
+                    .size(7.dp)
+                    .background(Emerald, RoundedCornerShape(4.dp))
             )
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(7.dp))
             Text(title, color = Ink, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }

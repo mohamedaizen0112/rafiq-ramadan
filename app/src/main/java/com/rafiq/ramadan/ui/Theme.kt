@@ -10,16 +10,18 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.rafiq.ramadan.R
 
-val Gold = Color(0xFFE3C37A)
-val GoldDeep = Color(0xFFC9A44F)
-val Bg = Color(0xFF04120D)
-val Bg2 = Color(0xFF071C15)
-val Ink = Color(0xFFF3ECDC)
-val InkSoft = Color(0xFFB9C8BF)
-val InkDim = Color(0xFF8FA199)
-val Emerald = Color(0xFF12A37A)
-val CardBg = Color(0xFF0B261C)
-val CardBg2 = Color(0xFF0E3326)
+// لوحة ألوان ليلية بنفسجية + عنبري + نعناعي (مختلفة عن نسخة الويب)
+val Gold = Color(0xFFF7C873)          // عنبري
+val GoldDeep = Color(0xFFE0A94F)
+val Ink = Color(0xFFF6F1E7)
+val InkSoft = Color(0xFFB6BAD6)
+val InkDim = Color(0xFF8B90B4)
+val Emerald = Color(0xFF6EE7C8)       // نعناعي
+val Bg = Color(0xFF07081A)
+val Bg2 = Color(0xFF0E1030)
+val CardBg = Color(0xFF171A38)
+val CardBg2 = Color(0xFF1E2247)
+val Violet = Color(0xFF8B7BF7)
 
 val Amiri = FontFamily(
     Font(R.font.amiri, FontWeight.Normal),

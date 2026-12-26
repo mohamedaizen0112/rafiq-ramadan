@@ -7,6 +7,9 @@ import android.content.pm.PackageManager
 import android.location.LocationManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -32,16 +36,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.rafiq.ramadan.Fmt
+import com.rafiq.ramadan.Notifier
 import com.rafiq.ramadan.PrayerTimes
+import com.rafiq.ramadan.Qibla
 import com.rafiq.ramadan.Store
 import com.rafiq.ramadan.Tz
+import com.rafiq.ramadan.rememberAzimuth
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -62,7 +74,7 @@ fun TimesScreen(store: Store) {
                 store.lng = fix.second
                 store.place = "موقعي الحالي"
                 place = store.place
-                note = "تم التحديث: " + Fmt.ar(fix.first.toString().take(6)) + " , " + Fmt.ar(fix.second.toString().take(6))
+                note = "تم التحديث"
                 refresh++
             } else {
                 note = "مقدرتش أجيب الموقع — التوقيت على القاهرة"
@@ -99,7 +111,7 @@ fun TimesScreen(store: Store) {
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         SectionCard {
             Row(
@@ -116,7 +128,7 @@ fun TimesScreen(store: Store) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
-                            if (isNext) Gold.copy(alpha = 0.10f) else Color.Transparent,
+                            if (isNext) Gold.copy(alpha = 0.12f) else Color.Transparent,
                             RoundedCornerShape(12.dp)
                         )
                         .padding(horizontal = 10.dp, vertical = 11.dp),
@@ -141,6 +153,69 @@ fun TimesScreen(store: Store) {
 
         Spacer(Modifier.height(12.dp))
 
+        // ===== القبلة =====
+        val azimuth = rememberAzimuth()
+        val bearing = Qibla.bearing(store.lat, store.lng)
+        val needle by animateFloatAsState(
+            targetValue = ((bearing - (azimuth ?: 0f)) + 360f) % 360f,
+            animationSpec = tween(450),
+            label = "needle"
+        )
+        SectionCard {
+            Text("اتجاه القبلة", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(modifier = Modifier.size(150.dp), contentAlignment = Alignment.Center) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val radius = size.minDimension / 2f
+                        drawCircle(color = Color.White.copy(alpha = 0.05f), radius = radius)
+                        drawCircle(
+                            color = Gold.copy(alpha = 0.3f),
+                            radius = radius - 2.dp.toPx(),
+                            style = Stroke(width = 1.dp.toPx())
+                        )
+                        rotate(needle) {
+                            drawLine(
+                                color = Gold,
+                                start = center,
+                                end = Offset(center.x, center.y - radius * 0.72f),
+                                strokeWidth = 5.dp.toPx(),
+                                cap = StrokeCap.Round
+                            )
+                            drawCircle(
+                                color = Emerald,
+                                radius = 6.dp.toPx(),
+                                center = Offset(center.x, center.y - radius * 0.72f)
+                            )
+                        }
+                        drawCircle(color = Color.White.copy(alpha = 0.75f), radius = 4.dp.toPx(), center = center)
+                    }
+                }
+                Column(modifier = Modifier.padding(start = 10.dp)) {
+                    Text(
+                        Fmt.ar(bearing.toInt()) + "°",
+                        color = Gold,
+                        fontSize = 26.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("من الشمال", color = InkDim, fontSize = 11.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (azimuth == null) "جهازك مش بيدعم البوصلة — الاتجاه من الشمال"
+                        else "لف الموبايل لحد ما السهم يبقى لفوق",
+                        color = InkSoft,
+                        fontSize = 11.sp
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
         SectionCard {
             Text("طريقة الحساب", color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(10.dp))
@@ -151,7 +226,7 @@ fun TimesScreen(store: Store) {
                         .fillMaxWidth()
                         .padding(vertical = 3.dp)
                         .background(
-                            if (selected) Gold.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.04f),
+                            if (selected) Gold.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.04f),
                             RoundedCornerShape(12.dp)
                         )
                         .clickable {
@@ -172,62 +247,20 @@ fun TimesScreen(store: Store) {
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("مذهب العصر: حنفي", color = InkSoft, fontSize = 13.sp)
-                Switch(
-                    checked = store.hanafi,
-                    onCheckedChange = {
-                        store.hanafi = it
-                        refresh++
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color(0xFF1B1206),
-                        checkedTrackColor = Gold
-                    )
-                )
+            SettingRow("مذهب العصر: حنفي", store.hanafi) {
+                store.hanafi = it
+                refresh++
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("نظام ٢٤ ساعة", color = InkSoft, fontSize = 13.sp)
-                Switch(
-                    checked = store.use24,
-                    onCheckedChange = {
-                        store.use24 = it
-                        refresh++
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color(0xFF1B1206),
-                        checkedTrackColor = Gold
-                    )
-                )
+            SettingRow("نظام ٢٤ ساعة", store.use24) {
+                store.use24 = it
+                refresh++
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("تنبيهات الأذان", color = InkSoft, fontSize = 13.sp)
-                Switch(
-                    checked = store.notifications,
-                    onCheckedChange = {
-                        store.notifications = it
-                        com.rafiq.ramadan.Notifier.scheduleNext(context, store, 8)
-                        refresh++
-                    },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color(0xFF1B1206),
-                        checkedTrackColor = Gold
-                    )
-                )
+            SettingRow("تنبيهات الأذان", store.notifications) {
+                store.notifications = it
+                Notifier.scheduleNext(context, store, 8)
+                refresh++
             }
         }
 
@@ -241,7 +274,7 @@ fun TimesScreen(store: Store) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Gold.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                    .background(Gold.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
                     .clickable {
                         permissionLauncher.launch(
                             arrayOf(
@@ -255,6 +288,19 @@ fun TimesScreen(store: Store) {
             ) {
                 Text("استخدم موقعي الحالي", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Emerald.copy(alpha = 0.16f), RoundedCornerShape(14.dp))
+                    .clickable {
+                        Notifier.show(context, "تنبيه تجريبي", "كذا هيوصلك تنبيه في ميعاد كل صلاة إن شاء الله")
+                    }
+                    .padding(vertical = 13.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("جرّب التنبيه", color = Emerald, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
             if (note.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text(note, color = InkDim, fontSize = 11.sp)
@@ -266,9 +312,29 @@ fun TimesScreen(store: Store) {
             "الحساب فلكي على الجهاز بدون إنترنت. التأكد من الأذان يبقى من المسجد.",
             color = InkDim,
             fontSize = 11.sp,
+            textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth()
         )
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun SettingRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = InkSoft, fontSize = 13.sp)
+        Switch(
+            checked = checked,
+            onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color(0xFF1B1206),
+                checkedTrackColor = Gold
+            )
+        )
     }
 }
 
